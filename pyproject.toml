@@ -2,6 +2,16 @@
 name = "front-desk"
 version = "2.0.0"
 requires-python = ">=3.12"
+# Vercel installs from here. Keep it the same as requirements.txt (a test checks).
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "psycopg[binary]>=3.2",
+    "google-genai>=2.0",
+    "httpx>=0.27",
+    "python-dotenv>=1.0",
+    "beautifulsoup4>=4.12",
+]
 
 [tool.vercel]
 entrypoint = "server.main:app"
