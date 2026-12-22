@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS questions (
     question     text NOT NULL,
     search_query text NOT NULL DEFAULT '',
     answer       text NOT NULL DEFAULT '',
-    status       text NOT NULL,   -- pending, answered, not_found, off_topic, small_talk, error
+    status       text NOT NULL,   -- pending, answered, not_found, off_topic, small_talk, unclear, error
     sources      text[] NOT NULL DEFAULT '{}',
     model        text NOT NULL DEFAULT '',
     latency_ms   int,
@@ -35,3 +35,25 @@ CREATE TABLE IF NOT EXISTS questions (
 );
 
 CREATE INDEX IF NOT EXISTS questions_asked_at ON questions (asked_at);
+
+-- Added for the crawler. kind is 'notes' (docs/*.txt) or 'page' (crawled from csulb.edu).
+ALTER TABLE documents
+    ADD COLUMN IF NOT EXISTS kind         text NOT NULL DEFAULT 'notes',
+    ADD COLUMN IF NOT EXISTS section      text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS content      text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS content_hash text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS checked_at   timestamptz,
+    ADD COLUMN IF NOT EXISTS changed_at   timestamptz;
+
+CREATE TABLE IF NOT EXISTS page_changes (
+    id         bigserial PRIMARY KEY,
+    changed_at timestamptz NOT NULL DEFAULT now(),
+    url        text NOT NULL,
+    title      text NOT NULL,
+    removed    text NOT NULL,
+    added      text NOT NULL
+);
+
+-- Crawled pages are saved first and get their embedding later, when the Gemini limit allows.
+-- Until then they can still be found by keyword.
+ALTER TABLE chunks ALTER COLUMN embedding DROP NOT NULL;

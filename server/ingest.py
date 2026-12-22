@@ -1,5 +1,10 @@
-"""Load docs/*.txt into Postgres.   python -m server.ingest"""
+"""Load docs/*.txt into Postgres.
+
+python -m server.ingest            load or reload the notes
+python -m server.ingest --remove   take the notes out, once the crawled pages replace them
+"""
 import re
+import sys
 from pathlib import Path
 
 from server import config, db, llm
@@ -50,7 +55,7 @@ def ingest(conn, folder=DOCS):
     vectors = iter(llm.embed_documents([(d[1], c) for d in docs for c in d[4]]))
 
     with conn.transaction():
-        conn.execute("DELETE FROM documents")
+        conn.execute("DELETE FROM documents WHERE kind = 'notes'")
         for name, title, url, retrieved, chunks in docs:
             doc_id = conn.execute(
                 "INSERT INTO documents (source, title, url, retrieved) VALUES (%s, %s, %s, %s) "
@@ -66,5 +71,9 @@ def ingest(conn, folder=DOCS):
 if __name__ == "__main__":
     with db.connect() as conn:
         db.create_tables(conn)
+        if "--remove" in sys.argv:
+            n = conn.execute("DELETE FROM documents WHERE kind = 'notes'").rowcount
+            conn.commit()
+            sys.exit(f"removed {n} notes")
         docs, chunks = ingest(conn)
     print(f"loaded {docs} docs, {chunks} chunks using {config.embed_model()}")

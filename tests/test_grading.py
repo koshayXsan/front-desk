@@ -69,10 +69,10 @@ def test_eval_set_is_valid():
     assert len({r["question"].lower() for r in rows}) == len(rows)
     for r in rows:
         assert r["split"] in ("dev", "test")
-        assert r["type"] in ("fact", "off_topic", "not_in_docs")
+        assert r["type"] in ("fact", "off_topic", "not_in_docs", "small_talk")
         assert bool(r["must"]) == bool(r["source"]) == (r["type"] == "fact")
         for src in filter(None, r["source"].split("|")):
-            assert os.path.exists(os.path.join("docs", src))
+            assert src.startswith("https://www.csulb.edu/") or os.path.exists(f"docs/{src}")
 
 
 def test_yes_no_answers_must_start_with_the_right_word():

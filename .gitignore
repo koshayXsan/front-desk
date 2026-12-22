@@ -6,3 +6,6 @@ __pycache__/
 .env
 chroma_db/
 NEXT_STEPS.md
+crawl_pages/
+baseline.csv
+new*.csv

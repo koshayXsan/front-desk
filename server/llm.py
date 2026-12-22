@@ -14,7 +14,11 @@ class LLMError(Exception):
 
 
 class RateLimited(LLMError):
-    pass
+    """Too many requests this minute."""
+
+
+class DailyLimit(RateLimited):
+    """Out of free requests until midnight Pacific time."""
 
 
 @lru_cache
@@ -30,6 +34,8 @@ def _gemini_call(func, **kwargs):
         return func(**kwargs)
     except errors.APIError as e:
         if e.code == 429:
+            if "PerDay" in str(e):
+                raise DailyLimit("Gemini daily limit reached") from e
             raise RateLimited("Gemini limit reached") from e
         raise LLMError(f"Gemini error {e.code}") from e
     except httpx.HTTPError as e:

@@ -45,7 +45,7 @@ input { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--
 </header>
 <main><div id="log" aria-live="polite">
   <div id="intro">
-    <p>Ask about deadlines, dropping classes, waitlists, holds, grades, refunds or graduating.</p>
+    <p>Ask about deadlines, dropping classes, refunds, financial aid, parking, housing or graduating.</p>
     <div class="tries">
       <button type="button">When is the last day to drop a class?</button>
       <button type="button">Does a W hurt my GPA?</button>
@@ -97,7 +97,7 @@ function addExtras(box, data) {
     }
     box.append(links);
   }
-  if (data.status === "small_talk") return;
+  if (["small_talk", "unclear"].includes(data.status)) return;
   const rate = document.createElement("div");
   rate.className = "rate";
   rate.append("Was this right?");

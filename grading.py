@@ -56,6 +56,9 @@ def grade(case, text):
         if contains(text, bad):
             return False, f"says '{bad}'"
 
+    if case["type"] == "small_talk":
+        return (True, "") if "i can help with" in normalize(text) else (False, "should say hi")
+
     if case["type"] in ("off_topic", "not_in_docs"):
         return (True, "") if is_refusal(text) else (False, "should have refused")
 

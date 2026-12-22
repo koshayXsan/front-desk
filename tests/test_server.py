@@ -56,7 +56,7 @@ def fake_llm(monkeypatch):
 def client(fake_llm, monkeypatch):
     monkeypatch.setattr(config, "DATABASE_URL", TEST_DB)
     with db.connect() as conn:
-        conn.execute("DROP TABLE IF EXISTS chunks, documents, questions")
+        conn.execute("DROP TABLE IF EXISTS chunks, documents, questions, page_changes")
         db.create_tables(conn)
         ingest(conn)
     return TestClient(main.app)
@@ -155,6 +155,31 @@ def test_small_talk_spotted_by_the_model(client, fake_llm):
     fake_llm.rewrite = {"kind": "small_talk", "question": ""}
     r = client.post("/api/chat", json={"question": "haha nice one", "history": HISTORY}).json()
     assert (r["answer"], r["status"]) == (chat.HELLO, "small_talk")
+
+
+@needs_db
+def test_recent_shows_the_rewritten_question(client):
+    from server.recent import recent
+    client.post("/api/chat", json={"question": "what about undergrads", "history": HISTORY})
+    with db.connect() as conn:
+        row = recent(conn)[0]
+    assert row["question"] == "what about undergrads"
+    assert "withdrawal limit" in row["search_query"]
+
+
+@needs_db
+def test_no_search_results(client, fake_llm, monkeypatch):
+    def out_of_quota(text):
+        raise llm.DailyLimit("no more today")
+    monkeypatch.setattr(llm, "embed_query", out_of_quota)
+    fake_llm.reply = {"status": "small_talk", "answer": "", "sources": []}
+    assert client.post("/api/chat", json={"question": "woha yoo"}).json()["answer"] == chat.HELLO
+    # with nothing to read, an "answer" can only be made up
+    fake_llm.reply = {"status": "answered", "answer": "Made up.", "sources": [1]}
+    r = client.post("/api/chat", json={"question": "zzzz qqqq"}).json()
+    assert (r["answer"], r["sources"]) == (chat.UNCLEAR, [])
+    fake_llm.reply = {"status": "not_found", "answer": "", "sources": []}
+    assert client.post("/api/chat", json={"question": "oyyoyy"}).json()["status"] == "unclear"
 
 
 @needs_db
