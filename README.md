@@ -53,9 +53,9 @@ page has its embeddings.
 
 ```bash
 pytest                                        # unit tests
-python eval.py --bot new                      # dev questions
-python eval.py --bot new --split test         # held-out questions, for final numbers only
-python eval.py --bot new --ids d41 --repeat 5 # same question 5 times, to catch unreliable answers
+python eval.py                                # dev questions
+python eval.py --split test                   # held-out questions, for final numbers only
+python eval.py --ids d41 --repeat 5           # same question 5 times, to catch unreliable answers
 ```
 
 ## Run it
@@ -89,4 +89,4 @@ To add a topic, add a line to `server/sections.py`.
 - A wrong answer that nobody marks as wrong isn't caught.
 - Free tiers limit it to a few hundred questions a day.
 
-The first version (Streamlit, Chroma, Ollama) is still here in `app.py` and `rag.py`.
+The first version (Streamlit, Chroma, Ollama) is in the Git history, before pull request #3.
