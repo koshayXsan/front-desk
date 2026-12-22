@@ -2,9 +2,7 @@
 
 A small RAG chatbot that answers CSULB registration questions (deadlines, dropping
 and withdrawing, waitlists, holds, grades, refunds, applying to graduate) using a
-handful of public CSULB pages. Runs fully locally with Ollama, so no API key and
-nothing leaves your machine.
-
+handful of public CSULB pages. Runs fully locally with Ollama
 > Unofficial student project. Answers can be wrong or out of date. Always check
 > [csulb.edu](https://www.csulb.edu) for official information.
 
