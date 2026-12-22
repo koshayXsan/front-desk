@@ -1,5 +1,7 @@
 # Front Desk
 
+**Try it: https://front-desk-umber.vercel.app**
+
 A chatbot that answers CSULB student questions (deadlines, dropping classes, tuition, financial aid,
 parking, housing) from about 220 public CSULB pages, and links to the page each answer came from.
 
