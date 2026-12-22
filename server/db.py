@@ -1,3 +1,4 @@
+"""Database connection.   python -m server.db   creates or updates the tables."""
 from pathlib import Path
 
 import psycopg
@@ -21,3 +22,9 @@ def create_tables(conn):
 def to_vector(numbers):
     """pgvector reads vectors as text like [0.1,0.2]."""
     return "[" + ",".join(str(n) for n in numbers) + "]"
+
+
+if __name__ == "__main__":
+    with connect() as conn:
+        create_tables(conn)
+    print("tables are up to date")

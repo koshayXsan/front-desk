@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS questions (
     question     text NOT NULL,
     search_query text NOT NULL DEFAULT '',
     answer       text NOT NULL DEFAULT '',
-    status       text NOT NULL,   -- pending, answered, not_found, off_topic, small_talk, unclear, error
+    status       text NOT NULL,   -- pending, answered, not_found, off_topic, small_talk, about_bot, unclear, error
     sources      text[] NOT NULL DEFAULT '{}',
     model        text NOT NULL DEFAULT '',
     latency_ms   int,
@@ -57,3 +57,8 @@ CREATE TABLE IF NOT EXISTS page_changes (
 -- Crawled pages are saved first and get their embedding later, when the Gemini limit allows.
 -- Until then they can still be found by keyword.
 ALTER TABLE chunks ALTER COLUMN embedding DROP NOT NULL;
+
+-- Added for the admin page and Power Automate alerts.
+ALTER TABLE questions
+    ADD COLUMN IF NOT EXISTS handled    boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS alerted_at timestamptz;

@@ -10,14 +10,15 @@ from typing import Literal
 from uuid import UUID
 
 import psycopg
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from server import chat, config, db, llm
+from server import admin, alerts, chat, config, db, llm
 
 log = logging.getLogger("campus-bot")
 app = FastAPI(title="CSULB Registrar Helper", docs_url="/docs", redoc_url=None)
+app.include_router(admin.router)
 PAGE = Path(__file__).parent / "static" / "index.html"
 
 
@@ -79,7 +80,7 @@ def health():
 
 
 @app.post("/api/chat")
-def ask(body: ChatIn, request: Request):
+def ask(body: ChatIn, request: Request, later: BackgroundTasks):
     question = chat.redact(body.question.strip())
     if not question:
         raise HTTPException(422, "Type a question first.")
@@ -103,13 +104,17 @@ def ask(body: ChatIn, request: Request):
             (reply.query, reply.text, reply.status, [s["url"] for s in reply.sources],
              int((time.monotonic() - start) * 1000), qid))
 
+    if reply.status == "not_found":
+        later.add_task(alerts.alert, qid, "not_found")
     return {"id": qid, "answer": reply.text, "status": reply.status, "sources": reply.sources}
 
 
 @app.post("/api/feedback", status_code=204)
-def feedback(body: FeedbackIn):
+def feedback(body: FeedbackIn, later: BackgroundTasks):
     with db.connect() as conn:
         done = conn.execute("UPDATE questions SET feedback = %s WHERE id = %s",
                             (body.value, body.id)).rowcount
     if not done:
         raise HTTPException(404, "Unknown question.")
+    if body.value == -1:
+        later.add_task(alerts.alert, body.id, "wrong")

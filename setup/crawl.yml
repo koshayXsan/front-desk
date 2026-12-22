@@ -1,0 +1,31 @@
+name: Update CSULB pages
+
+# Scheduled jobs only run from the main branch.
+on:
+  schedule:
+    - cron: "17 9 * * *"    # every day: continue the embeddings
+    - cron: "43 13 * * 1"   # Mondays: check every page for changes
+  workflow_dispatch:         # adds a "Run workflow" button for a full check
+
+permissions:
+  contents: read
+
+concurrency: crawl
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - if: github.event.schedule == '17 9 * * *'
+        run: python -m server.crawl --embed-only
+      - if: github.event.schedule != '17 9 * * *'
+        run: python -m server.crawl

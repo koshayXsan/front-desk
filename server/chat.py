@@ -16,6 +16,9 @@ HELLO = ("Hi! I can help with CSULB deadlines, adding and dropping classes, hold
          "refunds, financial aid, parking, housing and graduating. What do you need?")
 UNCLEAR = ("I didn't get that. I can help with CSULB stuff like deadlines, dropping classes, "
            "refunds, parking and housing. Try something like: when is the last day to drop a class?")
+ABOUT = ("I'm a bot built by a CSULB student. I read public CSULB pages and answer questions from "
+         "them, with links so you can check. I'm not official, and I can be wrong.")
+HELLO_AGAIN = "I'm still here. Got a question about CSULB?"
 THANKS = "No problem! Ask me anything else about CSULB."
 
 # Checked first, so a plain "hey" doesn't cost a model call.
@@ -26,6 +29,7 @@ REWRITE_PROMPT = """Look at the student's last message in a chat with a CSULB he
 
 - kind "small_talk": a greeting, thanks or chatter that doesn't ask anything. Leave question empty. \
 Never bring back an earlier question for these.
+- kind "about_bot": asks who or what you are, what you're doing, or how you work.
 - kind "question": anything else. Write it as one question that makes sense on its own, using the \
 conversation only to fill in what "it", "that" or "what about" refers to. If it already makes \
 sense on its own, return it unchanged.
@@ -37,7 +41,7 @@ Don't answer the question."""
 REWRITE_SCHEMA = {
     "type": "object",
     "properties": {
-        "kind": {"type": "string", "enum": ["question", "small_talk"]},
+        "kind": {"type": "string", "enum": ["question", "small_talk", "about_bot"]},
         "question": {"type": "string"},
     },
     "required": ["kind", "question"],
@@ -57,9 +61,13 @@ semester is not an answer.
 - If notes disagree or are for different terms, use the one for the term asked about, or the \
 current or next term if they didn't say, and name the term. Don't give an old price or date as \
 if it were current.
+- Keep each phone number, office and price with its own hours, term and conditions. Never say two \
+things have the same hours or price unless the notes do.
+- Don't mention "the notes" to the student. Say "CSULB's page" instead.
 - For visa or work authorization questions, end by saying to confirm with an International \
 Student Advisor.
 - status "off_topic": it isn't about CSULB student matters.
+- status "about_bot": asks who or what you are, what you're doing, or how you work.
 - status "small_talk": a greeting, thanks, chatter, or random letters that don't ask anything.
 - answer: 1 to 4 plain sentences with exact dates and amounts. For a list of requirements or \
 steps, use up to 8 short lines starting with "- " instead. For a yes/no question, start with \
@@ -70,7 +78,8 @@ and add what else the notes say about it.
 ANSWER_SCHEMA = {
     "type": "object",
     "properties": {
-        "status": {"type": "string", "enum": ["answered", "not_found", "off_topic", "small_talk"]},
+        "status": {"type": "string", "enum": ["answered", "not_found", "off_topic", "small_talk",
+                                              "about_bot"]},
         "answer": {"type": "string"},
         "sources": {"type": "array", "items": {"type": "integer"}},
     },
@@ -101,22 +110,24 @@ def small_talk(question):
 
 
 def standalone_question(question, history):
-    """Returns None if the message is small talk."""
+    """Returns (kind, question)."""
     if not history:
-        return question
+        return "question", question
     talk = "\n".join(f"{m['role']}: {m['content']}" for m in history)
     data = llm.generate_json(REWRITE_PROMPT, f"{talk}\n\nLast message: {question}", REWRITE_SCHEMA)
-    if data.get("kind") == "small_talk":
-        return None
-    return str(data.get("question") or question)[:500]
+    kind = data.get("kind")
+    return (kind if kind in ("small_talk", "about_bot") else "question",
+            str(data.get("question") or question)[:500])
 
 
 def ask(conn, question, history=()):
     if text := small_talk(question):
         return Reply(text, "small_talk", "")
-    query = standalone_question(question, history)
-    if query is None:
-        return Reply(HELLO, "small_talk", "")
+    kind, query = standalone_question(question, history)
+    if kind == "about_bot":
+        return Reply(ABOUT, kind, "")
+    if kind == "small_talk":
+        return Reply(HELLO_AGAIN, kind, "")
     hits = search(conn, query)
 
     # With no matches, still ask the model, so "yooo whats up" gets a hello and not "I don't know".
@@ -131,6 +142,8 @@ def ask(conn, question, history=()):
     status, text = data.get("status"), str(data.get("answer") or "").strip()
     if status == "off_topic":
         return Reply(OFF_TOPIC, status, query, hits=hits)
+    if status == "about_bot":
+        return Reply(ABOUT, status, query, hits=hits)
     if status == "small_talk":
         return Reply(HELLO, status, query, hits=hits)
     if not hits:

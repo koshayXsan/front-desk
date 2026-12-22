@@ -1,4 +1,4 @@
 -r requirements.txt
--r server/requirements.txt
+-r requirements-old.txt
 pytest
 ruff

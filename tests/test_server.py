@@ -154,7 +154,10 @@ def test_greeting_does_not_repeat_the_last_answer(client, fake_llm, msg, text):
 def test_small_talk_spotted_by_the_model(client, fake_llm):
     fake_llm.rewrite = {"kind": "small_talk", "question": ""}
     r = client.post("/api/chat", json={"question": "haha nice one", "history": HISTORY}).json()
-    assert (r["answer"], r["status"]) == (chat.HELLO, "small_talk")
+    assert (r["answer"], r["status"]) == (chat.HELLO_AGAIN, "small_talk")
+    fake_llm.rewrite = {"kind": "about_bot", "question": ""}
+    r = client.post("/api/chat", json={"question": "what are u doing", "history": HISTORY}).json()
+    assert r["answer"] == chat.ABOUT
 
 
 @needs_db

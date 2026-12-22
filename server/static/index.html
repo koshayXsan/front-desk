@@ -97,7 +97,7 @@ function addExtras(box, data) {
     }
     box.append(links);
   }
-  if (["small_talk", "unclear"].includes(data.status)) return;
+  if (["small_talk", "about_bot", "unclear"].includes(data.status)) return;
   const rate = document.createElement("div");
   rate.className = "rate";
   rate.append("Was this right?");

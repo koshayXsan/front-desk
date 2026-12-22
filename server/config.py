@@ -24,6 +24,8 @@ TOP_K = int(os.getenv("TOP_K", "6"))
 MAX_QUESTION_CHARS = 500
 DAILY_LIMIT_PER_VISITOR = int(os.getenv("DAILY_LIMIT_PER_VISITOR", "30"))
 DAILY_LIMIT_TOTAL = int(os.getenv("DAILY_LIMIT_TOTAL", "400"))
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")  # at least 12 characters, or /admin stays off
+ALERT_WEBHOOK_URL = os.getenv("ALERT_WEBHOOK_URL", "")
 HASH_SECRET = os.getenv("HASH_SECRET", "change-me")
 
 
