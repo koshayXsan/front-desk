@@ -3,8 +3,7 @@
 python eval.py                     dev questions (use these while changing things)
 python eval.py --split test        held-out questions (only for final numbers)
 python eval.py --retrieval-only    check search alone, no answers
-python eval.py --bot new           score the FastAPI/Postgres version in server/
-python eval.py --bot new --ids d41,d42 --repeat 5   just these questions, 5 times each
+python eval.py --ids d41,d42 --repeat 5   just these questions, 5 times each
 """
 import argparse
 import csv
@@ -15,24 +14,7 @@ from pathlib import Path
 from grading import contains, grade, unsupported_numbers
 
 
-class OldBot:
-    last = None
-
-    def __init__(self):
-        import rag
-        rag.DEBUG = False
-        self.rag, self.name = rag, rag.MODEL
-        self.col = rag.build_index(rag.load_docs())
-
-    def search(self, question):
-        hits = self.rag.search(self.col, question)
-        return [(text, meta["source"]) for text, meta, dist in hits if dist < self.rag.MAX_DIST]
-
-    def answer(self, question, before=""):
-        return self.rag.answer(self.col, question)[0]
-
-
-class NewBot:
+class Bot:
     def __init__(self):
         from server import chat, config, db, llm
         from server.ingest import DOCS, parse
@@ -93,7 +75,6 @@ def explain(case, reply):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--split", choices=["dev", "test", "all"], default="dev")
-    parser.add_argument("--bot", choices=["old", "new"], default="old")
     parser.add_argument("--retrieval-only", action="store_true")
     parser.add_argument("--save", help="write every answer to this CSV")
     parser.add_argument("--repeat", type=int, default=1,
@@ -101,7 +82,7 @@ def main():
     parser.add_argument("--ids", help="only these question ids, like d41,d42")
     args = parser.parse_args()
 
-    bot = NewBot() if args.bot == "new" else OldBot()
+    bot = Bot()
     cases = load_cases("all" if args.ids else args.split)
     if args.ids:
         cases = [c for c in cases if c["id"] in args.ids.split(",")]
@@ -126,16 +107,14 @@ def main():
         ok, reason = grade(case, text)
         by_type[case["type"]].append(ok)
         # A follow-up is searched after a rewrite, so check against what the model really read.
-        read = [h["text"] for h in bot.last.hits] if bot.last else [t for t, _ in kept]
-        context = "\n".join(read) + f"\n562-985-5471\n{case['question']}"
+        context = "\n".join(h["text"] for h in bot.last.hits) + f"\n562-985-5471\n{case['question']}"
         extra = unsupported_numbers(text, context)
         unsupported += bool(extra)
 
         print(f"{'PASS' if ok else 'FAIL'}  {case['id']}  {case['question']}")
         if not ok:
             print(f"      {reason}\n      got: {text[:200]}")
-            if bot.last:
-                explain(case, bot.last)
+            explain(case, bot.last)
         if extra:
             print(f"      check these numbers, not in the notes: {', '.join(extra)}")
         rows.append({**case, "answer": text, "passed": ok, "reason": reason,
