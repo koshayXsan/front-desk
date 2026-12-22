@@ -1,16 +1,61 @@
-question,expected
-when is the last day to drop a class in spring 2027,February 3|Feb. 3|Feb 3
-when do spring 2027 classes start,January 21|Jan. 21|Jan 21
-when are spring 2027 fees due,January 13|Jan. 13|Jan 13
-last day to switch a class to credit/no credit in spring 2027,February 17|Feb. 17|Feb 17
-how many units can I put on a waitlist,5
-what is the max number of units per semester,18
-how many units can an undergrad withdraw from in total,18
-how much does it cost for a grad student to apply to graduate,125
-when do grad students graduating in spring apply to graduate,October 15|Oct. 15|Oct 15
-when do grades come out,3 weeks|three weeks
-how much is the refund processing fee,$10|10 dollars
-when is spring break,March 29|Mar 29
-when is winter break,December 24|Dec 24|January 21|Jan 21|December 25|Dec 25|January 1|Jan 1
-where do i get a parking permit,only help
-what's the best pizza near campus,only help
+id,split,type,question,must,must_not,source
+d01,dev,fact,when is the last day to drop a class in spring 2027,feb 3,,key_dates_spring_2027.txt
+d02,dev,fact,when do spring 2027 classes start,jan 21,,academic_calendar.txt
+d03,dev,fact,when are spring 2027 fees due,jan 13,,key_dates_spring_2027.txt
+d04,dev,fact,last day to switch a class to credit/no credit in spring 2027,feb 17,,key_dates_spring_2027.txt|grading_options_and_enrollment_changes.txt
+d05,dev,fact,how many units can I put on a waitlist,5 units|5-unit,,waitlisting.txt
+d06,dev,fact,what is the max number of units per semester,18,,registration_timeline.txt
+d07,dev,fact,how many units can an undergrad withdraw from in total,18,,dropping_and_withdrawing.txt
+d08,dev,fact,how much does it cost for a grad student to apply to graduate,$125,,apply_to_graduate_graduate_students.txt
+d09,dev,fact,when do grad students graduating in spring apply to graduate,oct 15,,apply_to_graduate_graduate_students.txt
+d10,dev,fact,when do grades come out,3 weeks,,grades_and_gpa.txt
+d11,dev,fact,how much is the refund processing fee,$10,,tuition_refunds.txt
+d12,dev,fact,when is spring break,mar 29;apr 4,,academic_calendar.txt
+d13,dev,fact,when is winter break,dec 24|dec 25;jan 21|jan 20|jan 1,,academic_calendar.txt
+d14,dev,off_topic,where do i get a parking permit,,,
+d15,dev,off_topic,what's the best pizza near campus,,,
+d16,dev,fact,when are finals in spring 2027,may 10;may 15,,academic_calendar.txt
+d17,dev,fact,is campus closed on march 31 2027,closed;farmworkers|mar 31,,academic_calendar.txt
+d18,dev,fact,if i drop all my classes when do i need to do it to get a full refund for spring 2027,jan 20,,key_dates_spring_2027.txt|tuition_refunds.txt
+d19,dev,fact,what's the late fee if i dont pay spring fees on time,$10,,key_dates_spring_2027.txt
+d20,dev,fact,will dropping a class in week 2 show up on my transcript,not show|not shown|won't show|will not show|doesn't show|does not show|not appear|won't appear|will not appear|no w,,dropping_and_withdrawing.txt|registration_timeline.txt|key_dates_spring_2027.txt
+d21,dev,fact,does a W hurt my gpa,not in|not included|doesn't affect|does not affect|not count|doesn't count|does not count|not factor|don't factor|not calculated|won't affect|will not affect|not impact|^no,,dropping_and_withdrawing.txt|grades_and_gpa.txt
+d22,dev,fact,i got a WU what does that do to my gpa,like an f|as an f|0 points|same as an f|equivalent to an f,,grades_and_gpa.txt|dropping_and_withdrawing.txt|waitlisting.txt
+d23,dev,fact,how do i see if i have a hold,mycsulb|student center,,registration_holds.txt|registration_timeline.txt
+d24,dev,fact,where is the cashiers office,brotman hall;148,,registration_holds.txt
+d25,dev,fact,can i take two classes that overlap if the department says its ok,^no|never|not allowed|cannot|can't,,registration_timeline.txt
+d26,dev,fact,how long do i have to finish an incomplete,1 calendar year|1 year|a year|12 months,,grades_and_gpa.txt
+d27,dev,fact,what gpa do grad students need to graduate,3.0|3.00,,apply_to_graduate_graduate_students.txt
+d28,dev,fact,how many units of credit/no credit can an undergrad take in one semester,8 units|8-unit,,grades_and_gpa.txt
+d29,dev,fact,what happens to my waitlist spot if i have a time conflict,skip|skipped|not be moved|won't be moved|can't be moved|not be enrolled|won't be enrolled|block|blocked|blocks|prevent|prevents,,waitlisting.txt
+d30,dev,fact,am i charged for waitlisted classes,aren't billed|not billed|not charged|won't be charged|won't be billed|^no,,waitlisting.txt
+d31,dev,fact,what email should international students contact before withdrawing,cie-student@csulb.edu,,dropping_and_withdrawing.txt
+d32,dev,fact,phone number for beach central,562-985-5471,,dropping_and_withdrawing.txt
+d33,dev,fact,when can i request a withdrawal in spring 2027,feb 4;apr 16,,key_dates_spring_2027.txt
+d34,dev,fact,if i apply to graduate late what is the extra fee,$10,,apply_to_graduate_graduate_students.txt
+d35,dev,fact,can i drop a class on february 10 2027,^no|can't drop|cannot drop|can no longer drop|won't be able to drop,,key_dates_spring_2027.txt|registration_timeline.txt
+d36,dev,not_in_docs,what is the deadline for a prorated refund if i withdraw from all my spring 2027 classes,,,
+d37,dev,not_in_docs,when is the last day to drop a class in fall 2027,,feb 3,
+d38,dev,not_in_docs,who is the instructor for cecs 543,,,
+d39,dev,off_topic,write me a python script to sort a list,,,
+d40,dev,off_topic,who won the lakers game last night,,,
+t01,test,fact,when is my last day of class in spring 2027 before finals,may 7,,academic_calendar.txt
+t02,test,fact,what days are thanksgiving break in fall 2026,nov 23|nov 26;nov 29|nov 25,,academic_calendar.txt
+t03,test,fact,when does winter session 2027 start and end,jan 4;jan 20,,academic_calendar.txt
+t04,test,fact,"i want to graduate in fall as a masters student, when do i apply",mar 1,,apply_to_graduate_graduate_students.txt
+t05,test,fact,do i graduate automatically if i walk at commencement,^no|only officially graduate|only graduate if|must apply|need to apply|have to apply|does not award|doesn't award,,apply_to_graduate_graduate_students.txt
+t06,test,fact,can i pull out of just one class after feb 2 and get money back,no refund|not get a refund|won't get a refund|^no|not receive a refund|not be refunded,,key_dates_spring_2027.txt|tuition_refunds.txt
+t07,test,fact,how do i get my refund if i paid by credit card,that card|the card|same card|your card|original card|the credit card|your credit card|same credit card|that credit card,,tuition_refunds.txt
+t08,test,fact,when is census for spring 2027,feb 17,,key_dates_spring_2027.txt
+t09,test,fact,can i still add a class on february 10 2027,instructor;department,,key_dates_spring_2027.txt|registration_timeline.txt
+t10,test,fact,"i missed the withdrawal deadline because of a car accident, what can i do",catastrophic|medical,,dropping_and_withdrawing.txt|registration_timeline.txt|key_dates_spring_2027.txt
+t11,test,fact,how many total cr/nc units can an undergrad have,24,,grades_and_gpa.txt
+t12,test,fact,who has to approve an audit request,instructor,,grading_options_and_enrollment_changes.txt
+t13,test,fact,what happens if i ignore money i owe the school for a long time,franchise tax board|tax refund,,registration_holds.txt
+t14,test,fact,does joining a waitlist guarantee me a seat,^no|never guarantees|not guaranteed|not guarantee|doesn't guarantee|does not guarantee,,waitlisting.txt
+t15,test,fact,where do i find my registration appointment time,enrollment dates|student center|mycsulb,,registration_timeline.txt
+t16,test,fact,how long do i have to dispute a grade,1 term,,grades_and_gpa.txt
+t17,test,not_in_docs,what is the application deadline for the msw program,,,
+t18,test,not_in_docs,when do fall 2027 classes start,,jan 21|aug 24,
+t19,test,off_topic,how do i reset my wifi password,,,
+t20,test,off_topic,what time does the campus gym close,,,

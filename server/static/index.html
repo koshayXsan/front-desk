@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSULB Registrar Helper (unofficial)</title>
+<style>
+:root { color-scheme: light dark;
+  --bg: light-dark(#f6f5f2, #1b1c1e); --card: light-dark(#fff, #26282b);
+  --text: light-dark(#1d1e20, #ececea); --soft: light-dark(#5d5f63, #a5a8ad);
+  --line: light-dark(#dedcd6, #3a3d41); --accent: light-dark(#8a5a00, #f0b84a);
+  --mine: light-dark(#ebe7dc, #34373b); }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, sans-serif; }
+header, form, #log { width: 100%; max-width: 720px; margin: 0 auto; padding: 16px 20px; }
+h1 { margin: 0; font-size: 1.15rem; }
+header p, .fine { margin: 4px 0 0; color: var(--soft); font-size: .85rem; }
+main { flex: 1; overflow-y: auto; border-block: 1px solid var(--line); }
+.msg { margin: 0 0 18px; max-width: 88%; }
+.msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.user { margin-left: auto; width: fit-content; background: var(--mine);
+  padding: 9px 14px; border-radius: 14px; }
+.error p { color: light-dark(#a3261c, #ff9d92); }
+.links { margin-top: 8px; font-size: .88rem; }
+.links a { display: block; color: var(--accent); padding: 2px 0; }
+.rate { margin-top: 8px; display: flex; gap: 8px; align-items: center;
+  font-size: .85rem; color: var(--soft); }
+button { font: inherit; color: inherit; background: var(--card); cursor: pointer;
+  border: 1px solid var(--line); border-radius: 9px; padding: 8px 14px; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+.rate button { padding: 3px 10px; font-size: .85rem; }
+.tries { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.row { display: flex; gap: 8px; }
+input { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--card);
+  border: 1px solid var(--line); border-radius: 9px; padding: 11px 14px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CSULB Registrar Helper</h1>
+  <p>Unofficial student project. Answers can be wrong, so check the linked page.</p>
+</header>
+<main><div id="log" aria-live="polite">
+  <div id="intro">
+    <p>Ask about deadlines, dropping classes, waitlists, holds, grades, refunds or graduating.</p>
+    <div class="tries">
+      <button type="button">When is the last day to drop a class?</button>
+      <button type="button">Does a W hurt my GPA?</button>
+      <button type="button">How do waitlists work?</button>
+    </div>
+  </div>
+</div></main>
+<form>
+  <div class="row">
+    <input name="q" aria-label="Your question" placeholder="Type a question" maxlength="500"
+           autocomplete="off" required>
+    <button>Ask</button>
+  </div>
+  <p class="fine">Don't enter your student ID or personal info. Questions are saved to improve the
+    bot and may be processed by Google.</p>
+</form>
+<script>
+const log = document.querySelector("#log"), form = document.querySelector("form");
+const input = form.q, send = form.querySelector("button");
+const history = [];
+
+function add(kind, text) {
+  const box = document.createElement("div"), p = document.createElement("p");
+  box.className = "msg " + kind;
+  p.textContent = text;            // textContent, so an answer can never run as HTML
+  box.append(p);
+  log.append(box);
+  box.scrollIntoView({ block: "end" });
+  return box;
+}
+
+async function post(url, body) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+                                 body: JSON.stringify(body) });
+  const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail
+                                                              : "Something went wrong. Try again.");
+  return data;
+}
+
+function addExtras(box, data) {
+  if (data.sources.length) {
+    const links = document.createElement("div");
+    links.className = "links";
+    for (const s of data.sources) {
+      const a = document.createElement("a");
+      a.href = s.url; a.textContent = s.title; a.target = "_blank"; a.rel = "noopener";
+      links.append(a);
+    }
+    box.append(links);
+  }
+  if (data.status === "small_talk") return;
+  const rate = document.createElement("div");
+  rate.className = "rate";
+  rate.append("Was this right?");
+  for (const [label, value] of [["Yes", 1], ["No", -1]]) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label;
+    b.onclick = async () => {
+      try { await post("/api/feedback", { id: data.id, value }); rate.textContent = "Thanks!"; }
+      catch { rate.textContent = "Couldn't save that."; }
+    };
+    rate.append(b);
+  }
+  box.append(rate);
+}
+
+async function ask(q) {
+  document.querySelector("#intro")?.remove();
+  add("user", q);
+  const wait = add("bot", "Looking it up...");
+  send.disabled = true;
+  try {
+    const data = await post("/api/chat", { question: q, history: history.slice(-6) });
+    wait.querySelector("p").textContent = data.answer;
+    addExtras(wait, data);
+    history.push({ role: "user", content: q }, { role: "assistant", content: data.answer });
+  } catch (e) {
+    wait.classList.add("error");
+    wait.querySelector("p").textContent = e instanceof TypeError ? "Can't reach the bot. Check your connection." : e.message;
+  }
+  send.disabled = false;
+  wait.scrollIntoView({ block: "end" });
+}
+
+form.onsubmit = e => {
+  e.preventDefault();
+  const q = input.value.trim();
+  if (!q || send.disabled) return;
+  input.value = "";
+  ask(q);
+};
+document.querySelectorAll(".tries button").forEach(b => b.onclick = () => ask(b.textContent));
+</script>
+</body>
+</html>
