@@ -1,112 +1,92 @@
-# CSULB Registrar Helper
+# Front Desk
 
-A small RAG chatbot that answers CSULB registration questions (deadlines, dropping
-and withdrawing, waitlists, holds, grades, refunds, applying to graduate) using a
-handful of public CSULB pages. Runs fully locally with Ollama
+A chatbot that answers CSULB student questions (deadlines, dropping classes, tuition, financial aid,
+parking, housing) from about 220 public CSULB pages, and links to the page each answer came from.
+
 > Unofficial student project. Answers can be wrong or out of date. Always check
 > [csulb.edu](https://www.csulb.edu) for official information.
-
-![Chat demo](screenshot.png)
 
 ## How it works
 
 ```
-Setup (once)                      Every question
-------------                      --------------
-docs/*.txt                        question
-   -> split into chunks              -> search Chroma for the 4 closest chunks
-   -> embed + store in Chroma        -> drop chunks that aren't close enough
-                                     -> send rules + chunks + question to the LLM
-                                     -> answer + sources
+csulb.edu -> crawler -> Postgres -> search -> Gemini -> answer + links
+                                                 |
+                              couldn't answer? -> Power Automate -> Teams
 ```
 
-- **Chunking** is line-based (never cuts a line in half), ~800 chars with 2 lines of overlap,
-  and every chunk keeps its document title.
-- **Retrieval** uses Chroma's default embedding model (all-MiniLM-L6-v2).
-- **Relevance cutoff:** if every retrieved chunk has a distance above 1.2, the bot says it
-  only covers registration topics and doesn't call the LLM at all.
-- **Generation** uses `llama3.1:8b` through Ollama at temperature 0, with a system prompt that
-  limits it to the provided notes.
-- **Sources** are attached by the code, not written by the model, so they can't be made up.
+1. **Crawler** reads chosen sections of csulb.edu, follows robots.txt (10 seconds between pages) and
+   only updates pages that changed.
+2. **Follow-ups** like "what about for grad students" are rewritten into a full question first.
+3. **Hybrid search** ranks text by keywords (Postgres full-text) and by meaning (embeddings), then
+   combines both lists with reciprocal rank fusion.
+4. **Gemini** answers from the top results only, and says when the answer isn't there.
+5. **Links** come from the database. The model only picks which numbered notes it used, so it can't
+   make up a source.
 
-## Setup
+If the free embedding limit runs out, search falls back to keywords, so the bot gets a bit worse
+instead of going down.
 
-Needs Python 3.10+ and [Ollama](https://ollama.com).
+**Built with:** FastAPI, Postgres + pgvector (Neon), Gemini, Vercel, GitHub Actions, Power Automate
 
-```bash
-ollama pull llama3.1:8b
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements-dev.txt
-```
+## Admin page and alerts
 
-## Run
+`/admin` (password protected) shows what people ask, what the bot couldn't answer, what got marked
+wrong, and what changed on csulb.edu. When the bot can't answer, or someone clicks "No" under an
+answer, a Power Automate flow posts it to Teams.
 
-```bash
-streamlit run app.py     # web chat
-python rag.py            # terminal chat
-```
-
-Optional settings:
-
-| Variable | Default | What it does |
-|---|---|---|
-| `RAG_MODEL` | `llama3.1:8b` | Any Ollama model, e.g. `llama3.2` (faster, less accurate) |
-| `RAG_DEBUG` | `1` | Print retrieval distances in the terminal |
+Student IDs and emails are removed before a question is saved or sent to the model. IP addresses are
+never stored.
 
 ## Testing
 
-```bash
-pytest          # unit tests: chunking, small talk, off-topic refusal, retrieval
-python eval.py  # answer-quality check against eval_set.csv (needs Ollama running)
-```
+`eval_set.csv` has questions with known answers. Some should be refused, and some are real messages
+with typos, like "minum reqiremnt for it". 20 questions are held back and not used for tuning.
 
-`eval_set.csv` has 15 questions with expected answers, including two off-topic ones the bot
-should refuse. CI runs ruff and pytest on every push (`.github/workflows/ci.yml`).
+| Version | Dev questions right | Right page found |
+|---|---|---|
+| Old: Llama 3.1 8B + Chroma | 37/40 | 31/33 |
+| New: Gemini + hybrid search | 40/40 | 33/33 |
 
-### Eval results (15 questions, M5 MacBook Pro, 24 GB)
-
-| Model | Before doc fix | After doc fix | Time |
-|---|---|---|---|
-| llama3.2 (3B) | 13/15 | 14/15 | 9s |
-| llama3.1 (8B) | 14/15 | 15/15 | 24s |
-
-Both models gave the same wrong drop deadline at first, which pointed to the data rather
-than the model: the full-refund date (Jan 20) sat right above the real drop deadline
-(Feb 3) and both lines said "drop." Relabelling them fixed it for both. The 3B model still
-mixes up the 18-unit semester max with the 8-unit CR/NC limit, so the default is the 8B
-model: about 1.6s per question is fine for a chat bot, and for deadlines accuracy matters more.
-
-## Docker
+Both were run on the same 40 questions and the same 10 hand-made notes. I wrote those questions from
+the notes, so they are easier than real ones. Scores on the crawled pages will go here once every
+page has its embeddings.
 
 ```bash
-docker build -t registrar-helper .
-docker run -p 8501:8501 registrar-helper
+pytest                                        # unit tests
+python eval.py --bot new                      # dev questions
+python eval.py --bot new --split test         # held-out questions, for final numbers only
+python eval.py --bot new --ids d41 --repeat 5 # same question 5 times, to catch unreliable answers
 ```
 
-Ollama has to be running on the host; the container talks to it through
-`host.docker.internal`.
+## Run it
+
+Needs Python 3.12+, a Postgres database with pgvector and a Gemini API key.
+
+```bash
+cp .env.example .env                  # then fill it in
+pip install -r requirements-dev.txt
+python -m server.db                   # create the tables
+python -m server.crawl                # read the pages, about 45 minutes
+uvicorn server.main:app --reload      # http://localhost:8000
+```
+
+To add a topic, add a line to `server/sections.py`.
 
 ## Things I ran into
 
-- **Wrong deadline from the right document.** The bot said Feb 2 when the drop deadline is
-  Feb 3. Retrieval was fine; the problem was my original chunker splitting every 800
-  characters, which cut the date off the start of the line. Switching to line-based chunking
-  fixed it without changing the model.
-- **Made-up sources for off-topic questions.** A parking question returned "sources" from
-  unrelated files. Fixed with a distance cutoff, tuned by comparing real questions
-  (0.68-0.91) with off-topic ones (1.6+).
-- **Same mistake from two models.** Both the 3B and 8B models said the drop deadline was
-  Jan 20 (the full-refund date). Since both failed the same way, I checked the doc instead of
-  the model and relabelled the two lines. That fixed it for both.
-- **Student wording vs. official wording.** "Winter break" doesn't appear on the official
-  calendar, so the model guessed it meant Winter Session. Fixed by adding a short section
-  using the words students actually use.
+- **My eval was passing wrong answers.** It only checked if the expected text appeared anywhere, so
+  "I don't know, call 562-985-5471" passed a question whose answer was 5.
+- **Two terms, same headings.** The tuition page lists Spring and Fall 2027 fees under identical
+  headings, so the bot could have quoted the wrong year. Each piece of text now keeps its term.
+- **"I don't know" when it did know.** A messy follow-up failed. The logs showed that the rewrite and
+  the search were both right, and the model was being too careful, so I fixed the prompt.
+- **Students and CSULB use different words.** "Masters tuition" fails on keywords alone because the
+  page says "Graduate and Post-Baccalaureate".
 
-## Limitations / what I'd do next
+## Limits
 
-- Only 10 summarized pages, dated December 2026, and no automatic updates.
-- Even the 8B model can misread details when two facts look alike; the eval set only covers 15 questions.
-- Greeting detection is a fixed word list.
-- In a real deployment: use a university-approved platform (e.g. Azure OpenAI), sign in with
-  campus SSO, keep content owned and updated by the office, and log failures for review.
+- It only knows the sections it crawls, and can be up to a week behind csulb.edu.
+- A wrong answer that nobody marks as wrong isn't caught.
+- Free tiers limit it to a few hundred questions a day.
+
+The first version (Streamlit, Chroma, Ollama) is still here in `app.py` and `rag.py`.

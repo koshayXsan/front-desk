@@ -21,11 +21,11 @@ import httpx
 
 from server import config, db, llm
 from server.pages import chunk_page, page_links, page_text
-from server.sections import SECTIONS, SKIP
+from server.sections import SECTIONS, skip
 
 SITE = "https://www.csulb.edu"
 HOSTS = {"www.csulb.edu", "csulb.edu"}
-AGENT = "campus-rag-bot/1.0 (student project; +https://github.com/koshayXsan/campus-rag-bot)"
+AGENT = "front-desk-bot/1.0 (student project; +https://github.com/koshayXsan/campus-rag-bot)"
 DEFAULT_DELAY = 10
 MIN_TEXT = 200
 
@@ -50,7 +50,7 @@ def normalize(link, base=SITE):
 
 def in_section(url, section):
     path = url.removeprefix(SITE)
-    return not SKIP.search(path) and any(path == p or path.startswith(p + "/")
+    return not skip(path) and any(path == p or path.startswith(p + "/")
                                          for p in section.paths)
 
 
@@ -124,6 +124,17 @@ def stored_pages(section):
         rows = conn.execute("SELECT source FROM documents WHERE kind = 'page' AND section = %s "
                             "ORDER BY source", (section.name,)).fetchall()
     return [r["source"] for r in rows]
+
+
+def remove_skipped():
+    """Take out saved pages that sections.py now says to skip."""
+    with db.connect() as conn:
+        urls = [r["source"] for r in conn.execute(
+            "SELECT source FROM documents WHERE kind = 'page'").fetchall()]
+        old = [u for u in urls if skip(u.removeprefix(SITE))]
+        conn.execute("DELETE FROM documents WHERE source = ANY(%s)", (old,))
+    if old:
+        print(f"removed {len(old)} pages that are now skipped")
 
 
 def remove_page(url):
@@ -266,6 +277,7 @@ def main():
     if not args.dry_run:
         with db.connect() as conn:
             db.create_tables(conn)
+        remove_skipped()
     if args.embed_only:
         finish(args.embed_budget)
         return

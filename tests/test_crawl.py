@@ -73,6 +73,27 @@ def test_follows_the_rules(site):
     assert site.waits == [12, 12, 12]
 
 
+def test_old_years_are_skipped():
+    from datetime import date
+
+    from server.sections import skip
+    page = "/student-records/fall-{}-major-specific-degree-requirements"
+    assert skip(page.format(2025), date(2026, 12, 22))
+    assert not skip(page.format(2026), date(2026, 12, 22))
+    assert not skip(page.format(2026), date(2027, 3, 1))  # still the same school year
+    assert skip(page.format(2026), date(2027, 9, 1))
+    assert not skip("/student-records/tuition-and-fees")
+
+
+@needs_db
+def test_saved_pages_that_are_now_skipped_get_removed(site, database):
+    site.run()
+    old = crawl.SITE + "/student-records/fall-2019-major-specific-degree-requirements"
+    crawl.save_page(old, PARKING, "Old", "Old rules. " * 30)
+    crawl.remove_skipped()
+    assert len(rows("SELECT 1 AS x FROM documents")) == 2
+
+
 def test_limit(site):
     site.run(dry_run=True, limit=1)
     assert site.asked == ["/parking"]

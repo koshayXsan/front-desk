@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from server import admin, alerts, chat, config, db, llm
 
 log = logging.getLogger("campus-bot")
-app = FastAPI(title="CSULB Registrar Helper", docs_url="/docs", redoc_url=None)
+app = FastAPI(title="Front Desk", docs_url="/docs", redoc_url=None)
 app.include_router(admin.router)
 PAGE = Path(__file__).parent / "static" / "index.html"
 

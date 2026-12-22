@@ -70,5 +70,5 @@ def alert(question_id, reason):
 if __name__ == "__main__":
     if not config.ALERT_WEBHOOK_URL:
         raise SystemExit("ALERT_WEBHOOK_URL is not set in .env")
-    ok = send("not_found", "Test question from the campus bot", "This is only a test.")
+    ok = send("not_found", "Test question from Front Desk", "This is only a test.")
     print("sent, check Teams" if ok else "not sent, check the link")

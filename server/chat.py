@@ -16,8 +16,8 @@ HELLO = ("Hi! I can help with CSULB deadlines, adding and dropping classes, hold
          "refunds, financial aid, parking, housing and graduating. What do you need?")
 UNCLEAR = ("I didn't get that. I can help with CSULB stuff like deadlines, dropping classes, "
            "refunds, parking and housing. Try something like: when is the last day to drop a class?")
-ABOUT = ("I'm a bot built by a CSULB student. I read public CSULB pages and answer questions from "
-         "them, with links so you can check. I'm not official, and I can be wrong.")
+ABOUT = ("I'm Front Desk, a bot built by a CSULB student. I read public CSULB pages and answer "
+         "questions from them, with links so you can check. I'm not official, and I can be wrong.")
 HELLO_AGAIN = "I'm still here. Got a question about CSULB?"
 THANKS = "No problem! Ask me anything else about CSULB."
 
