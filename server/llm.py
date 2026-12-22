@@ -1,0 +1,120 @@
+"""The only file that talks to AI models. LLM_PROVIDER picks Gemini or Ollama."""
+import json
+from functools import lru_cache
+
+import httpx
+from google import genai
+from google.genai import errors, types
+
+from server import config
+
+
+class LLMError(Exception):
+    pass
+
+
+class RateLimited(LLMError):
+    """Too many requests this minute."""
+
+
+class DailyLimit(RateLimited):
+    """Out of free requests until midnight Pacific time."""
+
+
+@lru_cache
+def gemini():
+    if not config.GEMINI_API_KEY:
+        raise LLMError("GEMINI_API_KEY is not set")
+    return genai.Client(api_key=config.GEMINI_API_KEY,
+                        http_options=types.HttpOptions(timeout=30_000))
+
+
+def _gemini_call(func, **kwargs):
+    try:
+        return func(**kwargs)
+    except errors.APIError as e:
+        if e.code == 429:
+            if "PerDay" in str(e):
+                raise DailyLimit("Gemini daily limit reached") from e
+            raise RateLimited("Gemini limit reached") from e
+        raise LLMError(f"Gemini error {e.code}") from e
+    except httpx.HTTPError as e:
+        raise LLMError("could not reach Gemini") from e
+
+
+def _ollama_call(path, body):
+    try:
+        r = httpx.post(config.OLLAMA_HOST + path, json=body, timeout=120)
+        r.raise_for_status()
+        return r.json()
+    except httpx.HTTPError as e:
+        raise LLMError(f"Ollama error: {e}") from e
+
+
+def embed_documents(items):
+    """items is a list of (title, text). Returns one vector per item."""
+    if config.LLM_PROVIDER == "gemini":
+        return _gemini_embed([f"title: {title} | text: {text}" for title, text in items])
+    return _ollama_embed([f"search_document: {text}" for _, text in items])
+
+
+def embed_query(question):
+    if config.LLM_PROVIDER == "gemini":
+        return _gemini_embed([f"task: search result | query: {question}"])[0]
+    return _ollama_embed([f"search_query: {question}"])[0]
+
+
+def _gemini_embed(texts, batch=50):
+    vectors = []
+    for i in range(0, len(texts), batch):
+        # each text needs its own Content, or Gemini returns one vector for all of them
+        contents = [types.Content(parts=[types.Part(text=t)]) for t in texts[i:i + batch]]
+        res = _gemini_call(
+            gemini().models.embed_content,
+            model=config.GEMINI_EMBED_MODEL,
+            contents=contents,
+            config=types.EmbedContentConfig(output_dimensionality=config.EMBED_DIM),
+        )
+        vectors += [e.values for e in res.embeddings]
+    if len(vectors) != len(texts):
+        raise LLMError(f"asked for {len(texts)} embeddings, got {len(vectors)}")
+    return vectors
+
+
+def _ollama_embed(texts):
+    return _ollama_call("/api/embed", {"model": config.OLLAMA_EMBED_MODEL, "input": texts})[
+        "embeddings"]
+
+
+def generate_json(system, prompt, schema):
+    """Ask the model for an answer in a fixed JSON shape."""
+    if config.LLM_PROVIDER == "gemini":
+        res = _gemini_call(
+            gemini().models.generate_content,
+            model=config.GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system,
+                temperature=0,
+                response_mime_type="application/json",
+                response_json_schema=schema,
+            ),
+        )
+        raw = res.text
+    else:
+        raw = _ollama_call("/api/chat", {
+            "model": config.OLLAMA_MODEL,
+            "messages": [{"role": "system", "content": system},
+                         {"role": "user", "content": prompt}],
+            "format": schema,
+            "stream": False,
+            "options": {"temperature": 0, "num_ctx": 8192},
+        })["message"]["content"]
+
+    try:
+        data = json.loads(raw or "")
+    except json.JSONDecodeError as e:
+        raise LLMError("model did not return valid JSON") from e
+    if not isinstance(data, dict):
+        raise LLMError("model did not return a JSON object")
+    return data

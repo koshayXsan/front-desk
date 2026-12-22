@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Front Desk admin</title>
+<style>
+:root { color-scheme: light dark;
+  --bg: light-dark(#f6f5f2, #1b1c1e); --card: light-dark(#fff, #26282b);
+  --text: light-dark(#1d1e20, #ececea); --soft: light-dark(#5d5f63, #a5a8ad);
+  --line: light-dark(#dedcd6, #3a3d41); --accent: light-dark(#8a5a00, #f0b84a);
+  --bad: light-dark(#a3261c, #ff9d92); --good: light-dark(#1d6b3a, #86d6a0); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 900px; margin: 0 auto; padding: 24px 20px 60px; }
+h1 { font-size: 1.3rem; margin: 0 0 4px; }
+h2 { font-size: 1.05rem; margin: 36px 0 12px; }
+p { margin: 0; overflow-wrap: anywhere; }
+.soft { color: var(--soft); font-size: .88rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 10px;
+  margin-top: 18px; }
+.stats div, .item { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 12px 14px; }
+.stats b { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.item { margin-bottom: 10px; }
+.item .q { font-weight: 600; }
+.item .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px;
+  align-items: center; margin-top: 8px; }
+.item p + p { margin-top: 6px; }
+a { color: var(--accent); }
+.bad { color: var(--bad); } .good { color: var(--good); }
+.old, .new { white-space: pre-wrap; margin-top: 8px; padding-left: 10px; border-left: 3px solid; }
+.old { border-color: var(--bad); } .new { border-color: var(--good); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Front Desk admin</h1>
+  <p class="soft" id="pages">Loading...</p>
+  <div class="stats" id="stats"></div>
+
+  <h2>Questions</h2>
+  <div class="tabs" id="tabs"></div>
+  <div id="questions"></div>
+
+  <h2>What changed on csulb.edu</h2>
+  <div id="changes"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const when = t => new Date(t).toLocaleString([], { month: "short", day: "numeric",
+                                                   hour: "numeric", minute: "2-digit" });
+const LABELS = { not_found: "couldn't answer", off_topic: "off topic", small_talk: "small talk",
+                 about_bot: "about the bot", unclear: "didn't understand" };
+
+// Everything is added as text, never as HTML, because questions come from strangers.
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+async function get(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
+}
+
+async function loadOverview() {
+  const d = await get("/api/admin/overview");
+  $("pages").textContent = `${d.pages.pages} CSULB pages, ` +
+    (d.pages.checked ? `last checked ${when(d.pages.checked)}` : "never crawled") +
+    (d.pages.waiting ? `. ${d.pages.waiting} of ${d.pages.chunks} pieces still need embeddings.` : ".");
+  $("stats").replaceChildren(...[
+    [d.todo, "to look at"], [d.week.asked, "asked this week"],
+    [d.week.unanswered, "couldn't answer"], [d.week.wrong, "marked wrong"],
+    [d.week.right, "marked right"], [d.week.errors, "errors"],
+    [d.week.seconds === null ? "-" : d.week.seconds + "s", "typical wait"],
+  ].map(([n, label]) => {
+    const box = el("div");
+    box.append(el("b", "", n), el("span", "soft", label));
+    return box;
+  }));
+  $("changes").replaceChildren(...(d.changes.length ? d.changes.map(c => {
+    const box = el("div", "item"), a = el("a", "", c.title);
+    a.href = c.url; a.target = "_blank"; a.rel = "noopener";
+    const top = el("p"); top.append(a, el("span", "soft", "  " + when(c.changed_at)));
+    box.append(top);
+    if (c.removed) box.append(el("div", "old", c.removed.slice(0, 600)));
+    if (c.added) box.append(el("div", "new", c.added.slice(0, 600)));
+    return box;
+  }) : [el("p", "soft", "Nothing yet. Changes show up here after the second crawl.")]));
+}
+
+function questionBox(q) {
+  const box = el("div", "item");
+  box.append(el("p", "q", q.question));
+  if (q.search_query && q.search_query !== q.question)
+    box.append(el("p", "soft", "Searched for: " + q.search_query));
+  if (q.answer) box.append(el("p", "", q.answer));
+  const row = el("div", "row"), info = el("span", "soft", when(q.asked_at) + " · ");
+  info.append(el("span", ["not_found", "error"].includes(q.status) ? "bad" : "", LABELS[q.status] || q.status));
+  if (q.feedback === -1) info.append(" · ", el("span", "bad", "marked wrong"));
+  if (q.feedback === 1) info.append(" · ", el("span", "good", "marked right"));
+  if (q.alerted_at) info.append(" · staff alerted");
+  row.append(info);
+  if (["not_found", "error"].includes(q.status) || q.feedback === -1) {
+    const b = el("button", "", q.handled ? "Reopen" : "Mark as handled");
+    b.onclick = async () => {
+      b.disabled = true;
+      const res = await fetch("/api/admin/handled", { method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: q.id, handled: !q.handled }) });
+      if (res.ok) { loadQuestions(); loadOverview(); } else b.textContent = "Didn't save, try again";
+      b.disabled = false;
+    };
+    row.append(b);
+  }
+  box.append(row);
+  return box;
+}
+
+let show = "todo";
+async function loadQuestions() {
+  const mine = show, list = await get("/api/admin/questions?show=" + show);
+  if (mine !== show) return;  // a newer tab was clicked while this loaded
+  $("questions").replaceChildren(...(list.length ? list.map(questionBox)
+    : [el("p", "soft", show === "todo" ? "All caught up." : "Nothing here yet.")]));
+}
+
+for (const [key, label] of [["todo", "To look at"], ["unanswered", "Couldn't answer"],
+                            ["wrong", "Marked wrong"], ["all", "All"]]) {
+  const b = el("button", "", label);
+  b.setAttribute("aria-pressed", key === show);
+  b.onclick = () => {
+    show = key;
+    for (const x of $("tabs").children) x.setAttribute("aria-pressed", x === b);
+    loadQuestions().catch(failed);
+  };
+  $("tabs").append(b);
+}
+const failed = e => { $("pages").textContent = `Couldn't load (${e.message}). Refresh to try again.`; };
+Promise.all([loadOverview(), loadQuestions()]).catch(failed);
+</script>
+</body>
+</html>

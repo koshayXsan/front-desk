@@ -1,8 +1,8 @@
 FROM python:3.12-slim
 
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements-old.txt .
+RUN pip install --no-cache-dir -r requirements-old.txt
 
 COPY rag.py app.py ./
 COPY docs ./docs
