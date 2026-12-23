@@ -1,5 +1,7 @@
 # Front Desk
 
+[![CI](https://github.com/koshayXsan/front-desk/actions/workflows/ci.yml/badge.svg)](https://github.com/koshayXsan/front-desk/actions/workflows/ci.yml)
+
 **Try it: https://front-desk-umber.vercel.app**
 
 A chatbot that answers CSULB student questions (deadlines, dropping classes, tuition, financial aid,
@@ -26,7 +28,7 @@ csulb.edu -> crawler -> Postgres -> search -> Gemini -> answer + links
    make up a source.
 
 If the free embedding limit runs out, search falls back to keywords, so the bot gets a bit worse
-instead of going down.
+instead of going down. If the main Gemini model is busy, a second one writes the answer.
 
 **Built with:** FastAPI, Postgres + pgvector (Neon), Gemini, Vercel, GitHub Actions, Power Automate
 
@@ -40,6 +42,13 @@ Student IDs and emails are removed before a question is saved or sent to the mod
 never stored.
 
 ## Testing
+
+**Unit tests** check the code, with a fake model so they're free and give the same result every time.
+GitHub Actions runs them on every push, against a temporary Postgres database. Merging to `main`
+deploys to Vercel.
+
+**The eval** checks the answers, with the real model. I run it by hand when I change the search, the
+prompts or the model, because it uses up the free daily limit.
 
 `eval_set.csv` has questions with known answers. Some should be refused, and some are real messages
 with typos, like "minum reqiremnt for it". 20 questions are held back and not used for tuning.

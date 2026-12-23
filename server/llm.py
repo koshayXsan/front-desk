@@ -22,6 +22,11 @@ except ImportError:
 log = logging.getLogger("campus-bot")
 
 
+# Replies usually take 1 to 5 seconds. After 10 the model is stuck, so move on to the backup.
+# Google doesn't accept anything shorter than 10.
+ANSWER_TIMEOUT_MS = 10_000
+
+
 class LLMError(Exception):
     pass
 
@@ -69,8 +74,8 @@ def _gemini_call(func, model, backup=None, **kwargs):
         except NETWORK_ERRORS as e:
             error, can_retry = LLMError(f"could not reach Gemini ({type(e).__name__})"), True
         log.warning("%s: %s", use, error)
-        # Vercel stops the whole request at 60 seconds. One slow try can be repeated, two can't.
-        if not can_retry or wait is None or time.monotonic() - start > 25:
+        # Vercel stops the whole request at 60 seconds, and nobody waits that long anyway.
+        if not can_retry or wait is None or time.monotonic() - start > 15:
             raise error
         time.sleep(wait)
 
@@ -135,6 +140,7 @@ def _generate_json(system, prompt, schema):
             backup=config.GEMINI_BACKUP_MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
+                http_options=types.HttpOptions(timeout=ANSWER_TIMEOUT_MS),
                 system_instruction=system,
                 temperature=0,
                 response_mime_type="application/json",
