@@ -12,10 +12,25 @@ parking, housing) from about 220 public CSULB pages, and links to the page each 
 
 ## How it works
 
+**When someone asks a question**
+
+```mermaid
+flowchart LR
+    Q([Question]) --> R["Rewrite follow-ups<br/><i>gemini-3.1-flash-lite</i>"]
+    R --> S["Search by words and meaning<br/><i>Postgres + gemini-embedding-2</i>"]
+    S --> G["Write the answer<br/><i>gemini-3.1-flash-lite</i>"]
+    G --> A([Answer + links])
+    G -. busy or stuck .-> B["Backup<br/><i>gemini-3.5-flash-lite</i>"]
+    B --> A
+    G -- not in the pages --> P[Power Automate] --> T([Teams message])
 ```
-csulb.edu -> crawler -> Postgres -> search -> Gemini -> answer + links
-                                                 |
-                              couldn't answer? -> Power Automate -> Teams
+
+**How the pages and the code stay up to date**
+
+```mermaid
+flowchart LR
+    C([csulb.edu]) -- every Monday --> K["Crawler<br/><i>GitHub Actions</i>"] --> D[("Postgres<br/><i>Neon</i>")]
+    X([Push to GitHub]) --> I["CI: lint + tests<br/><i>GitHub Actions</i>"] --> M[Merge to main] --> V(["Live site<br/><i>Vercel</i>"])
 ```
 
 1. **Crawler** reads chosen sections of csulb.edu, follows robots.txt (10 seconds between pages) and
