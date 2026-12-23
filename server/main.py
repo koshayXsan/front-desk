@@ -93,7 +93,9 @@ def ask(body: ChatIn, request: Request, later: BackgroundTasks):
             reply = chat.ask(conn, question, history)
         except llm.LLMError as e:
             log.error("model error: %s", e)
-            conn.execute("UPDATE questions SET status = 'error' WHERE id = %s", (qid,))
+            # The reason shows on /admin. The student only gets a general message.
+            conn.execute("UPDATE questions SET status = 'error', answer = %s WHERE id = %s",
+                         (str(e), qid))
             conn.commit()
             busy = isinstance(e, llm.RateLimited)
             raise HTTPException(503, "Too many questions at once. Wait a minute and try again."

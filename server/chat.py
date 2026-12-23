@@ -21,6 +21,8 @@ ABOUT = ("I'm Front Desk, a bot built by a CSULB student. I read public CSULB pa
 HELLO_AGAIN = "I'm still here. Got a question about CSULB?"
 THANKS = "No problem! Ask me anything else about CSULB."
 NO_WORRIES = "No worries. I'm here if you need me."
+# The page puts this in the chat history when a reply fails. Keep it the same in index.html.
+FAILED = "Sorry, something went wrong on my side and I couldn't answer that."
 MY_FAULT = "Sorry, that was a problem on my side, not yours. Try asking again."
 
 # Checked first, so a plain "hey" doesn't cost a model call.
@@ -35,8 +37,9 @@ REWRITE_PROMPT = """Look at the student's last message in a chat with a CSULB he
 Never bring back an earlier question for these.
 - kind "about_bot": asks who or what you are, what you're doing, or how you work.
 - kind "no_question": says no, never mind, or that they don't have a question.
-- kind "bot_error": asks about your own failed reply, like "error?" or "what happened", right after \
-you said something went wrong on your side.
+- kind "bot_error": you just said something went wrong on your side, and they ask about that \
+error itself, like "error?" or "why didn't that work". If they repeat or carry on with their own \
+question instead, use kind "question".
 - If they ask you to try again after a failed reply, use kind "question" and write the question that \
 failed.
 - kind "question": anything else. Write it as one question that makes sense on its own, using the \
@@ -132,6 +135,11 @@ FIXED_REPLIES = {"small_talk": HELLO_AGAIN, "about_bot": ABOUT, "no_question": N
 
 def standalone_question(question, history):
     """Returns (kind, question)."""
+    # Asking the same thing again after a failed reply is a retry, so forget the failed one.
+    history = list(history)
+    while (len(history) >= 2 and history[-1]["content"] in (FAILED, MY_FAULT)
+           and history[-2]["content"].strip().lower() == question.strip().lower()):
+        history = history[:-2]
     if not history:
         return "question", question
     talk = "\n".join(f"{m['role']}: {m['content']}" for m in history)

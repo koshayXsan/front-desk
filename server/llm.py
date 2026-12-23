@@ -1,5 +1,6 @@
 """The only file that talks to AI models. LLM_PROVIDER picks Gemini or Ollama."""
 import json
+import logging
 import time
 from functools import lru_cache
 
@@ -16,6 +17,9 @@ try:
     NETWORK_ERRORS = (httpx.HTTPError, httpx2.HTTPError)
 except ImportError:
     NETWORK_ERRORS = (httpx.HTTPError,)
+
+
+log = logging.getLogger("campus-bot")
 
 
 class LLMError(Exception):
@@ -42,21 +46,29 @@ def gemini():
                         http_options=types.HttpOptions(timeout=20_000))
 
 
-def _gemini_call(func, **kwargs):
-    """Gemini sometimes fails for a moment, so try up to 3 times before giving up."""
+def _gemini_call(func, model, backup=None, **kwargs):
+    """Gemini sometimes fails for a moment, so try up to 3 times before giving up.
+
+    With a backup model, the second try goes to that one. Being busy or over a limit is
+    usually about one model, not all of them.
+    """
     start = time.monotonic()
     for wait in (0.5, 1.5, None):
+        use = backup if backup and wait == 1.5 else model
         try:
-            return func(**kwargs)
+            return func(model=use, **kwargs)
         except errors.APIError as e:
             if e.code == 429:
-                if "PerDay" in str(e):
-                    raise DailyLimit("Gemini daily limit reached") from e
-                raise RateLimited("Gemini limit reached") from e
-            # 5xx is a problem on Google's side. Anything else will fail the same way again.
-            error, can_retry = LLMError(f"Gemini error {e.code}"), e.code >= 500
+                error = DailyLimit("Gemini daily limit reached") if "PerDay" in str(e) else \
+                    RateLimited("Gemini limit reached")
+            else:
+                error = LLMError(f"Gemini error {e.code}")
+            # 5xx is a problem on Google's side. Anything else will fail the same way again,
+            # unless there's another model to try.
+            can_retry = e.code >= 500 or bool(backup)
         except NETWORK_ERRORS as e:
             error, can_retry = LLMError(f"could not reach Gemini ({type(e).__name__})"), True
+        log.warning("%s: %s", use, error)
         # Vercel stops the whole request at 60 seconds. One slow try can be repeated, two can't.
         if not can_retry or wait is None or time.monotonic() - start > 25:
             raise error
@@ -120,6 +132,7 @@ def _generate_json(system, prompt, schema):
         res = _gemini_call(
             gemini().models.generate_content,
             model=config.GEMINI_MODEL,
+            backup=config.GEMINI_BACKUP_MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
                 system_instruction=system,
