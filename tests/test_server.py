@@ -198,7 +198,8 @@ def test_model_failure_is_logged_and_hidden(client, fake_llm):
     fake_llm.error = llm.LLMError("secret detail")
     r = client.post("/api/chat", json={"question": "drop a class"})
     assert r.status_code == 503 and "secret" not in r.text
-    assert rows("SELECT status FROM questions") == [{"status": "error"}]
+    assert rows("SELECT status, answer FROM questions") == [
+        {"status": "error", "answer": "secret detail"}]  # only on the admin page
 
 
 @needs_db
@@ -272,22 +273,23 @@ def flaky(*results):
     """A fake Gemini call that raises or returns each result in turn."""
     left = list(results)
 
-    def call():
+    def call(model):
+        call.models.append(model)
         result = left.pop(0)
         if isinstance(result, Exception):
             raise result
         return result
-    call.left = left
+    call.left, call.models = left, []
     return call
 
 
 def test_short_gemini_failures_are_retried(monkeypatch):
     monkeypatch.setattr(llm.time, "sleep", lambda s: None)
-    assert llm._gemini_call(flaky(gemini_error(503), httpx.ConnectError("x"), "ok")) == "ok"
+    assert llm._gemini_call(flaky(gemini_error(503), httpx.ConnectError("x"), "ok"), "main") == "ok"
     slow = [error("too slow") for error in llm.NETWORK_ERRORS]
-    assert llm._gemini_call(flaky(*slow, "ok")) == "ok"
+    assert llm._gemini_call(flaky(*slow, "ok"), "main") == "ok"
     with pytest.raises(llm.LLMError):
-        llm._gemini_call(flaky(*[gemini_error(503)] * 3))
+        llm._gemini_call(flaky(*[gemini_error(503)] * 3), "main")
 
 
 @pytest.mark.parametrize("code,message,error", [
@@ -295,13 +297,13 @@ def test_short_gemini_failures_are_retried(monkeypatch):
 def test_other_gemini_errors_are_not_retried(code, message, error):
     call = flaky(gemini_error(code, message), "should not get here")
     with pytest.raises(error):
-        llm._gemini_call(call)
+        llm._gemini_call(call, "main")
     assert len(call.left) == 1
 
 
 def test_broken_json_is_asked_for_again(monkeypatch):
     call = flaky(llm.BadJSON("cut off"), {"status": "answered"})
-    monkeypatch.setattr(llm, "_generate_json", lambda *args: call())
+    monkeypatch.setattr(llm, "_generate_json", lambda *args: call("main"))
     assert llm.generate_json("", "", {}) == {"status": "answered"}
 
 
@@ -319,3 +321,32 @@ def test_failed_embedding_still_gets_an_answer(client, monkeypatch):
     monkeypatch.setattr(llm, "embed_query", broken)
     r = client.post("/api/chat", json={"question": "last day to drop a class"})
     assert (r.status_code, r.json()["status"]) == (200, "answered")
+
+
+@pytest.mark.parametrize("problem", [gemini_error(503), gemini_error(429), gemini_error(429, "PerDay")])
+def test_backup_model_steps_in(monkeypatch, problem):
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    call = flaky(problem, "ok")
+    assert llm._gemini_call(call, "main", backup="backup") == "ok"
+    assert call.models == ["main", "backup"]
+
+
+def test_broken_backup_goes_back_to_the_main_model(monkeypatch):
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    call = flaky(gemini_error(503), gemini_error(404), "ok")
+    assert llm._gemini_call(call, "main", backup="backup") == "ok"
+    assert call.models == ["main", "backup", "main"]
+
+
+@pytest.mark.parametrize("failed", [chat.FAILED, chat.MY_FAULT])
+def test_repeating_a_question_after_a_failure_is_a_retry(fake_llm, failed):
+    asked = {"role": "user", "content": "okay so what happens then"}
+    history = [*HISTORY, asked, {"role": "assistant", "content": failed}]
+    chat.standalone_question("Okay so what happens then", history)
+    assert failed not in fake_llm.prompts[-1] and "does a W hurt my gpa" in fake_llm.prompts[-1]
+    # with nothing before it, there's nothing to fill in
+    assert chat.standalone_question(asked["content"], history[2:]) == ("question", asked["content"])
+
+
+def test_page_and_server_use_the_same_failed_message():
+    assert f'"{chat.FAILED}"' in main.PAGE.read_text(encoding="utf-8")

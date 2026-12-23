@@ -9,6 +9,8 @@ LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+# Used when the main model is busy or over its limit
+GEMINI_BACKUP_MODEL = os.getenv("GEMINI_BACKUP_MODEL", "gemini-3.5-flash-lite")
 GEMINI_EMBED_MODEL = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-2")
 
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
