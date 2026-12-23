@@ -101,3 +101,11 @@ def test_nothing_is_sent_without_a_link(client, fake_llm, sent, monkeypatch):  #
     monkeypatch.setattr(config, "ALERT_WEBHOOK_URL", "")
     ask(client, fake_llm, "where is the library")
     assert sent == []
+
+
+@needs_db
+def test_alerts_stop_at_the_daily_limit(client, fake_llm, sent, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(config, "ALERTS_PER_DAY", 2)
+    for i in range(4):
+        ask(client, fake_llm, f"where is library number {i}")
+    assert len(sent) == 2

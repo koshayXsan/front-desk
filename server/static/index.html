@@ -66,6 +66,7 @@ input { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--
 const log = document.querySelector("#log"), form = document.querySelector("form");
 const input = form.q, send = form.querySelector("button");
 const history = [];
+const FAILED = "Sorry, something went wrong on my side and I couldn't answer that.";
 
 function add(kind, text) {
   const box = document.createElement("div"), p = document.createElement("p");
@@ -119,12 +120,14 @@ async function ask(q) {
   const wait = add("bot", "Looking it up...");
   send.disabled = true;
   try {
-    const data = await post("/api/chat", { question: q, history: history.slice(-6) });
+    const data = await post("/api/chat", { question: q, history: history.slice(-10) });
     wait.querySelector("p").textContent = data.answer;
     addExtras(wait, data);
     history.push({ role: "user", content: q }, { role: "assistant", content: data.answer });
   } catch (e) {
     wait.classList.add("error");
+    // Remember it, so the bot knows what "error?" or "try again" is about.
+    history.push({ role: "user", content: q }, { role: "assistant", content: FAILED });
     wait.querySelector("p").textContent = e instanceof TypeError ? "Can't reach the bot. Check your connection." : e.message;
   }
   send.disabled = false;
@@ -138,7 +141,11 @@ form.onsubmit = e => {
   input.value = "";
   ask(q);
 };
-document.querySelectorAll(".tries button").forEach(b => b.onclick = () => ask(b.textContent));
+document.querySelectorAll(".tries button").forEach(b => b.onclick = e => {
+  ask(b.textContent);
+  // The button disappears, so keyboard users need somewhere to go. detail is 0 for a key press.
+  if (e.detail === 0) input.focus();
+});
 </script>
 </body>
 </html>

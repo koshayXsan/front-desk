@@ -58,9 +58,9 @@ def search(conn, query, k=None):
                            "Run: python -m server.ingest")
     try:
         args["vec"] = db.to_vector(llm.embed_query(query))
-    except llm.RateLimited:
+    except llm.LLMError as e:
         # Worse than searching by meaning too, but better than no answer at all.
-        log.warning("embedding limit reached, searching by keyword only")
+        log.warning("no embedding (%s), searching by keyword only", e)
         # Keyword ranking is rougher, so give the model more to pick from. On the quiz, 10 found
         # the right page for 31 of 33 questions and 6 found it for 30.
         args["k"] = max(args["k"], 10)

@@ -29,7 +29,7 @@ class Message(BaseModel):
 
 class ChatIn(BaseModel):
     question: str = Field(min_length=1, max_length=config.MAX_QUESTION_CHARS)
-    history: list[Message] = Field(default=[], max_length=6)
+    history: list[Message] = Field(default=[], max_length=10)
 
 
 class FeedbackIn(BaseModel):

@@ -55,13 +55,15 @@ def send(reason, question, answer):
 
 
 def alert(question_id, reason):
-    """Send one alert per question, however many times it gets marked."""
+    """One alert per question, however many times it gets marked, and only so many a day."""
     if not config.ALERT_WEBHOOK_URL:
         return
     with db.connect() as conn:
         row = conn.execute("UPDATE questions SET alerted_at = now() WHERE id = %s "
-                           "AND alerted_at IS NULL RETURNING question, answer",
-                           (question_id,)).fetchone()
+                           "AND alerted_at IS NULL AND (SELECT count(*) FROM questions "
+                           "WHERE alerted_at > now() - interval '1 day') < %s "
+                           "RETURNING question, answer",
+                           (question_id, config.ALERTS_PER_DAY)).fetchone()
         conn.commit()
         if row and not send(reason, row["question"], row["answer"]):
             conn.execute("UPDATE questions SET alerted_at = NULL WHERE id = %s", (question_id,))

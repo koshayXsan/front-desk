@@ -27,12 +27,12 @@ class Bot:
         self.name = f"{config.chat_model()}, {config.SEARCH_MODE} search"
 
     def _retry(self, func, *args):
-        """The free Gemini tier limits requests per minute, so wait and try again."""
+        """Wait and try again if Gemini is busy, slow or over its limit for this minute."""
         for _ in range(6):
             try:
                 return func(*args)
-            except self.llm.RateLimited:
-                print("      (rate limited, waiting 20s)")
+            except self.llm.LLMError as e:
+                print(f"      ({e}, waiting 20s)")
                 time.sleep(20)
         return func(*args)
 
