@@ -26,6 +26,7 @@ DAILY_LIMIT_PER_VISITOR = int(os.getenv("DAILY_LIMIT_PER_VISITOR", "30"))
 DAILY_LIMIT_TOTAL = int(os.getenv("DAILY_LIMIT_TOTAL", "400"))
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")  # at least 12 characters, or /admin stays off
 ALERT_WEBHOOK_URL = os.getenv("ALERT_WEBHOOK_URL", "")
+ALERTS_PER_DAY = int(os.getenv("ALERTS_PER_DAY", "10"))  # the rest still show on /admin
 HASH_SECRET = os.getenv("HASH_SECRET", "change-me")
 
 

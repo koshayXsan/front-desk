@@ -7,6 +7,7 @@ import hashlib
 import os
 import re
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -238,3 +239,83 @@ def test_failed_ingest_keeps_old_data(client, monkeypatch):
 def test_long_questions_are_rejected():
     r = TestClient(main.app).post("/api/chat", json={"question": "x" * 501})
     assert r.status_code == 422
+
+
+@needs_db
+@pytest.mark.parametrize("msg", ["no", "I don\u2019t have a question", "nvm"])
+def test_no_is_left_alone(client, fake_llm, msg):
+    r = client.post("/api/chat", json={"question": msg, "history": HISTORY}).json()
+    assert r["answer"] == chat.NO_WORRIES
+    assert fake_llm.prompts == []
+
+
+@needs_db
+def test_asking_about_a_failed_reply(client, fake_llm):
+    fake_llm.rewrite = {"kind": "bot_error", "question": ""}
+    r = client.post("/api/chat", json={"question": "error?", "history": HISTORY}).json()
+    assert (r["answer"], r["status"], r["sources"]) == (chat.MY_FAULT, "small_talk", [])
+
+
+@needs_db
+def test_vague_message_gets_a_question_back(client, fake_llm):
+    fake_llm.reply = {"status": "unclear", "answer": "Financial aid or parking?", "sources": [1]}
+    r = client.post("/api/chat", json={"question": "error?"}).json()
+    assert (r["answer"], r["status"], r["sources"]) == ("Financial aid or parking?", "unclear", [])
+
+
+def gemini_error(code, message=""):
+    from google.genai import errors
+    return errors.APIError(code, {"error": {"code": code, "message": message}})
+
+
+def flaky(*results):
+    """A fake Gemini call that raises or returns each result in turn."""
+    left = list(results)
+
+    def call():
+        result = left.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+    call.left = left
+    return call
+
+
+def test_short_gemini_failures_are_retried(monkeypatch):
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    assert llm._gemini_call(flaky(gemini_error(503), httpx.ConnectError("x"), "ok")) == "ok"
+    slow = [error("too slow") for error in llm.NETWORK_ERRORS]
+    assert llm._gemini_call(flaky(*slow, "ok")) == "ok"
+    with pytest.raises(llm.LLMError):
+        llm._gemini_call(flaky(*[gemini_error(503)] * 3))
+
+
+@pytest.mark.parametrize("code,message,error", [
+    (400, "", llm.LLMError), (429, "", llm.RateLimited), (429, "PerDay", llm.DailyLimit)])
+def test_other_gemini_errors_are_not_retried(code, message, error):
+    call = flaky(gemini_error(code, message), "should not get here")
+    with pytest.raises(error):
+        llm._gemini_call(call)
+    assert len(call.left) == 1
+
+
+def test_broken_json_is_asked_for_again(monkeypatch):
+    call = flaky(llm.BadJSON("cut off"), {"status": "answered"})
+    monkeypatch.setattr(llm, "_generate_json", lambda *args: call())
+    assert llm.generate_json("", "", {}) == {"status": "answered"}
+
+
+def test_catches_the_errors_google_really_raises():
+    """If Google's library changes its network package again, this fails before the site does."""
+    from google.genai import _api_client
+    package = getattr(_api_client, "httpx2", None) or _api_client.httpx
+    assert issubclass(package.ReadTimeout, llm.NETWORK_ERRORS)
+
+
+@needs_db
+def test_failed_embedding_still_gets_an_answer(client, monkeypatch):
+    def broken(text):
+        raise llm.LLMError("could not reach Gemini")
+    monkeypatch.setattr(llm, "embed_query", broken)
+    r = client.post("/api/chat", json={"question": "last day to drop a class"})
+    assert (r.status_code, r.json()["status"]) == (200, "answered")

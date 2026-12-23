@@ -59,6 +59,14 @@ def grade(case, text):
     if case["type"] == "small_talk":
         return (True, "") if "i can help with" in normalize(text) else (False, "should say hi")
 
+    if case["type"] == "asks_back":
+        # The first sentence has to be the question. It may list some options after that.
+        asked = re.match(r"[^.!?]+\?", text.strip()) and not is_refusal(text)
+        return (True, "") if asked else (False, "should ask what they mean")
+
+    if case["type"] == "no_question":
+        return (True, "") if "no worries" in normalize(text) else (False, "should leave it there")
+
     if case["type"] in ("off_topic", "not_in_docs"):
         return (True, "") if is_refusal(text) else (False, "should have refused")
 

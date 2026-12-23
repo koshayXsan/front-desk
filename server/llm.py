@@ -1,5 +1,6 @@
 """The only file that talks to AI models. LLM_PROVIDER picks Gemini or Ollama."""
 import json
+import time
 from functools import lru_cache
 
 import httpx
@@ -8,8 +9,20 @@ from google.genai import errors, types
 
 from server import config
 
+# Google's library moved from httpx to httpx2. Their errors look the same but aren't related, so
+# catching only one of them lets the other crash the app.
+try:
+    import httpx2
+    NETWORK_ERRORS = (httpx.HTTPError, httpx2.HTTPError)
+except ImportError:
+    NETWORK_ERRORS = (httpx.HTTPError,)
+
 
 class LLMError(Exception):
+    pass
+
+
+class BadJSON(LLMError):
     pass
 
 
@@ -26,20 +39,28 @@ def gemini():
     if not config.GEMINI_API_KEY:
         raise LLMError("GEMINI_API_KEY is not set")
     return genai.Client(api_key=config.GEMINI_API_KEY,
-                        http_options=types.HttpOptions(timeout=30_000))
+                        http_options=types.HttpOptions(timeout=20_000))
 
 
 def _gemini_call(func, **kwargs):
-    try:
-        return func(**kwargs)
-    except errors.APIError as e:
-        if e.code == 429:
-            if "PerDay" in str(e):
-                raise DailyLimit("Gemini daily limit reached") from e
-            raise RateLimited("Gemini limit reached") from e
-        raise LLMError(f"Gemini error {e.code}") from e
-    except httpx.HTTPError as e:
-        raise LLMError("could not reach Gemini") from e
+    """Gemini sometimes fails for a moment, so try up to 3 times before giving up."""
+    start = time.monotonic()
+    for wait in (0.5, 1.5, None):
+        try:
+            return func(**kwargs)
+        except errors.APIError as e:
+            if e.code == 429:
+                if "PerDay" in str(e):
+                    raise DailyLimit("Gemini daily limit reached") from e
+                raise RateLimited("Gemini limit reached") from e
+            # 5xx is a problem on Google's side. Anything else will fail the same way again.
+            error, can_retry = LLMError(f"Gemini error {e.code}"), e.code >= 500
+        except NETWORK_ERRORS as e:
+            error, can_retry = LLMError(f"could not reach Gemini ({type(e).__name__})"), True
+        # Vercel stops the whole request at 60 seconds. One slow try can be repeated, two can't.
+        if not can_retry or wait is None or time.monotonic() - start > 25:
+            raise error
+        time.sleep(wait)
 
 
 def _ollama_call(path, body):
@@ -87,7 +108,14 @@ def _ollama_embed(texts):
 
 
 def generate_json(system, prompt, schema):
-    """Ask the model for an answer in a fixed JSON shape."""
+    """Ask the model for an answer in a fixed JSON shape. Asks once more if the JSON is broken."""
+    try:
+        return _generate_json(system, prompt, schema)
+    except BadJSON:
+        return _generate_json(system, prompt, schema)
+
+
+def _generate_json(system, prompt, schema):
     if config.LLM_PROVIDER == "gemini":
         res = _gemini_call(
             gemini().models.generate_content,
@@ -114,7 +142,7 @@ def generate_json(system, prompt, schema):
     try:
         data = json.loads(raw or "")
     except json.JSONDecodeError as e:
-        raise LLMError("model did not return valid JSON") from e
+        raise BadJSON("model did not return valid JSON") from e
     if not isinstance(data, dict):
-        raise LLMError("model did not return a JSON object")
+        raise BadJSON("model did not return a JSON object")
     return data

@@ -44,6 +44,12 @@ d42,dev,fact,minum reqiremnt for it,30 units;3.00|3.0,,https://www.csulb.edu/stu
 d43,dev,fact,how much is undergrad tuition spring 2027 full time,$4376,$4581,https://www.csulb.edu/student-records/tuition-and-fees,
 d44,dev,small_talk,woha yoo,,,,
 d45,dev,small_talk,oyyoyy,,,,
+d46,dev,asks_back,error?,,,,
+d47,dev,asks_back,deadline?,,,,
+d48,dev,fact,drop deadline spring,feb 3,,key_dates_spring_2027.txt,
+d49,dev,fact,undergrad withdrawal limit,18,,dropping_and_withdrawing.txt|grades_and_gpa.txt,
+d50,dev,no_question,im good i got nothing to ask,,,,when do spring 2027 classes start
+d51,dev,fact,How much is a parking permit?,$259,,https://www.csulb.edu/parking-and-transportation-services/permit-information-regulations,
 t01,test,fact,when is my last day of class in spring 2027 before finals,may 7,,academic_calendar.txt,
 t02,test,fact,what days are thanksgiving break in fall 2026,nov 23|nov 26;nov 29|nov 25,,academic_calendar.txt,
 t03,test,fact,when does winter session 2027 start and end,jan 4;jan 20,,academic_calendar.txt,

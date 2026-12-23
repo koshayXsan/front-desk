@@ -20,16 +20,25 @@ ABOUT = ("I'm Front Desk, a bot built by a CSULB student. I read public CSULB pa
          "questions from them, with links so you can check. I'm not official, and I can be wrong.")
 HELLO_AGAIN = "I'm still here. Got a question about CSULB?"
 THANKS = "No problem! Ask me anything else about CSULB."
+NO_WORRIES = "No worries. I'm here if you need me."
+MY_FAULT = "Sorry, that was a problem on my side, not yours. Try asking again."
 
 # Checked first, so a plain "hey" doesn't cost a model call.
 GREETINGS = {"hi", "hii", "hey", "heyy", "hello", "yo", "sup", "good morning", "good afternoon"}
 THANK_YOUS = {"thanks", "thank you", "thx", "ty", "ok thanks", "cool thanks", "ok", "okay", "cool"}
+NOS = {"no", "nope", "nah", "no thanks", "no thank you", "nvm", "nevermind", "never mind", "nothing",
+       "i dont have a question", "no question", "no questions"}
 
 REWRITE_PROMPT = """Look at the student's last message in a chat with a CSULB help bot.
 
 - kind "small_talk": a greeting, thanks or chatter that doesn't ask anything. Leave question empty. \
 Never bring back an earlier question for these.
 - kind "about_bot": asks who or what you are, what you're doing, or how you work.
+- kind "no_question": says no, never mind, or that they don't have a question.
+- kind "bot_error": asks about your own failed reply, like "error?" or "what happened", right after \
+you said something went wrong on your side.
+- If they ask you to try again after a failed reply, use kind "question" and write the question that \
+failed.
 - kind "question": anything else. Write it as one question that makes sense on its own, using the \
 conversation only to fill in what "it", "that" or "what about" refers to. If it already makes \
 sense on its own, return it unchanged.
@@ -41,7 +50,8 @@ Don't answer the question."""
 REWRITE_SCHEMA = {
     "type": "object",
     "properties": {
-        "kind": {"type": "string", "enum": ["question", "small_talk", "about_bot"]},
+        "kind": {"type": "string", "enum": ["question", "small_talk", "about_bot", "no_question",
+                                            "bot_error"]},
         "question": {"type": "string"},
     },
     "required": ["kind", "question"],
@@ -66,12 +76,16 @@ things have the same hours or price unless the notes do.
 - Don't mention "the notes" to the student. Say "CSULB's page" instead.
 - For visa or work authorization questions, end by saying to confirm with an International \
 Student Advisor.
+- status "unclear": the message is only a word or two, and it could mean several unrelated things \
+in the notes, like "error?" when the notes cover parking tickets and financial aid. Set answer to one \
+short question asking which they mean, naming two or three options from the notes. A short message \
+with a clear topic, like "parking price" or "drop deadline", is not unclear, so answer it.
 - status "off_topic": it isn't about CSULB student matters.
 - status "about_bot": asks who or what you are, what you're doing, or how you work.
 - status "small_talk": a greeting, thanks, chatter, or random letters that don't ask anything.
 - answer: 1 to 4 plain sentences with exact dates and amounts. For a list of requirements or \
 steps, use up to 8 short lines starting with "- " instead. For a yes/no question, start with \
-Yes or No. Leave it empty unless status is "answered". If asked to explain in more detail, use simpler words \
+Yes or No. Leave it empty unless status is "answered" or "unclear". If asked to explain in more detail, use simpler words \
 and add what else the notes say about it.
 - sources: the numbers of the notes you actually used."""
 
@@ -79,7 +93,7 @@ ANSWER_SCHEMA = {
     "type": "object",
     "properties": {
         "status": {"type": "string", "enum": ["answered", "not_found", "off_topic", "small_talk",
-                                              "about_bot"]},
+                                              "about_bot", "unclear"]},
         "answer": {"type": "string"},
         "sources": {"type": "array", "items": {"type": "integer"}},
     },
@@ -103,10 +117,17 @@ def redact(text):
 
 
 def small_talk(question):
-    msg = question.lower().strip(" !?.")
+    msg = question.lower().replace("'", "").replace("\u2019", "").strip(" !?.")
     if msg in GREETINGS:
         return HELLO
+    if msg in NOS:
+        return NO_WORRIES
     return THANKS if msg in THANK_YOUS else None
+
+
+# Messages that get a reply without searching.
+FIXED_REPLIES = {"small_talk": HELLO_AGAIN, "about_bot": ABOUT, "no_question": NO_WORRIES,
+                 "bot_error": MY_FAULT}
 
 
 def standalone_question(question, history):
@@ -116,7 +137,7 @@ def standalone_question(question, history):
     talk = "\n".join(f"{m['role']}: {m['content']}" for m in history)
     data = llm.generate_json(REWRITE_PROMPT, f"{talk}\n\nLast message: {question}", REWRITE_SCHEMA)
     kind = data.get("kind")
-    return (kind if kind in ("small_talk", "about_bot") else "question",
+    return (kind if kind in FIXED_REPLIES else "question",
             str(data.get("question") or question)[:500])
 
 
@@ -124,10 +145,9 @@ def ask(conn, question, history=()):
     if text := small_talk(question):
         return Reply(text, "small_talk", "")
     kind, query = standalone_question(question, history)
-    if kind == "about_bot":
-        return Reply(ABOUT, kind, "")
-    if kind == "small_talk":
-        return Reply(HELLO_AGAIN, kind, "")
+    if kind in FIXED_REPLIES:
+        status = "about_bot" if kind == "about_bot" else "small_talk"
+        return Reply(FIXED_REPLIES[kind], status, "")
     hits = search(conn, query)
 
     # With no matches, still ask the model, so "yooo whats up" gets a hello and not "I don't know".
@@ -149,6 +169,8 @@ def ask(conn, question, history=()):
     if not hits:
         # Not one word matched any CSULB page, so it's most likely a typo or random letters.
         return Reply(UNCLEAR, "unclear", query)
+    if status == "unclear":
+        return Reply(text or UNCLEAR, "unclear", query, hits=hits)
     if status != "answered" or not text:
         return Reply(NOT_FOUND, "not_found", query, hits=hits)
 

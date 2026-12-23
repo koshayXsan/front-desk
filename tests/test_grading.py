@@ -69,7 +69,8 @@ def test_eval_set_is_valid():
     assert len({r["question"].lower() for r in rows}) == len(rows)
     for r in rows:
         assert r["split"] in ("dev", "test")
-        assert r["type"] in ("fact", "off_topic", "not_in_docs", "small_talk")
+        assert r["type"] in ("fact", "off_topic", "not_in_docs", "small_talk", "asks_back",
+                             "no_question")
         assert bool(r["must"]) == bool(r["source"]) == (r["type"] == "fact")
         for src in filter(None, r["source"].split("|")):
             assert src.startswith("https://www.csulb.edu/") or os.path.exists(f"docs/{src}")
@@ -80,3 +81,11 @@ def test_yes_no_answers_must_start_with_the_right_word():
     assert grade(c, "No, waitlisted classes are free.")[0]
     assert grade(c, "Waitlisted classes are not billed.")[0]
     assert not grade(c, "Yes, you are billed, no exceptions.")[0]
+
+
+def test_asking_back_needs_a_question():
+    c = case(kind="asks_back")
+    assert grade(c, "Do you mean parking or financial aid?")[0]
+    assert grade(c, "Which deadline do you mean? I can help with graduation or registration.")[0]
+    assert not grade(c, "Fees are due January 13. Do you need anything else?")[0]
+    assert not grade(c, "The term error refers to different situations.")[0]
