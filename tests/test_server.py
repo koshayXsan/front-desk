@@ -350,3 +350,23 @@ def test_repeating_a_question_after_a_failure_is_a_retry(fake_llm, failed):
 
 def test_page_and_server_use_the_same_failed_message():
     assert f'"{chat.FAILED}"' in main.PAGE.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("msg,small", [
+    ("how are you", True), ("and how are u this fine day", True), ("Hey, how're you doing today?", True),
+    ("how are you calculating my gpa", False), ("how are u supposed to drop a class", False)])
+def test_how_are_you(msg, small):
+    assert (chat.small_talk(msg) == chat.IM_GOOD) is small
+
+
+def test_stuck_model_is_not_waited_on_for_long(monkeypatch):
+    seen = {}
+
+    class Models:
+        def generate_content(self, **kwargs):
+            seen.update(kwargs)
+            return type("Reply", (), {"text": "{}"})
+    monkeypatch.setattr(config, "LLM_PROVIDER", "gemini")
+    monkeypatch.setattr(llm, "gemini", lambda: type("Client", (), {"models": Models()}))
+    llm.generate_json("", "", {"type": "object"})
+    assert seen["config"].http_options.timeout == llm.ANSWER_TIMEOUT_MS

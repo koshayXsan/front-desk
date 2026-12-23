@@ -20,6 +20,7 @@ ABOUT = ("I'm Front Desk, a bot built by a CSULB student. I read public CSULB pa
          "questions from them, with links so you can check. I'm not official, and I can be wrong.")
 HELLO_AGAIN = "I'm still here. Got a question about CSULB?"
 THANKS = "No problem! Ask me anything else about CSULB."
+IM_GOOD = "Doing good, thanks for asking! Got a CSULB question I can help with?"
 NO_WORRIES = "No worries. I'm here if you need me."
 # The page puts this in the chat history when a reply fails. Keep it the same in index.html.
 FAILED = "Sorry, something went wrong on my side and I couldn't answer that."
@@ -30,6 +31,8 @@ GREETINGS = {"hi", "hii", "hey", "heyy", "hello", "yo", "sup", "good morning", "
 THANK_YOUS = {"thanks", "thank you", "thx", "ty", "ok thanks", "cool thanks", "ok", "okay", "cool"}
 NOS = {"no", "nope", "nah", "no thanks", "no thank you", "nvm", "nevermind", "never mind", "nothing",
        "i dont have a question", "no question", "no questions"}
+HOW_ARE_YOU = re.compile(r"(?:(?:and|so|hey|hi|hello|yo),? )*how(?:re| are| r) (?:you|u|ya)"
+                         r"(?: doing| today| this (?:\w+ )?(?:day|morning|afternoon|evening))*")
 
 REWRITE_PROMPT = """Look at the student's last message in a chat with a CSULB help bot.
 
@@ -125,6 +128,8 @@ def small_talk(question):
         return HELLO
     if msg in NOS:
         return NO_WORRIES
+    if HOW_ARE_YOU.fullmatch(msg):
+        return IM_GOOD
     return THANKS if msg in THANK_YOUS else None
 
 

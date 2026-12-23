@@ -118,6 +118,9 @@ async function ask(q) {
   document.querySelector("#intro")?.remove();
   add("user", q);
   const wait = add("bot", "Looking it up...");
+  const slow = setTimeout(() => {
+    wait.querySelector("p").textContent = "Still looking, this one's taking a bit longer...";
+  }, 6000);
   send.disabled = true;
   try {
     const data = await post("/api/chat", { question: q, history: history.slice(-10) });
@@ -130,6 +133,7 @@ async function ask(q) {
     history.push({ role: "user", content: q }, { role: "assistant", content: FAILED });
     wait.querySelector("p").textContent = e instanceof TypeError ? "Can't reach the bot. Check your connection." : e.message;
   }
+  clearTimeout(slow);
   send.disabled = false;
   wait.scrollIntoView({ block: "end" });
 }
